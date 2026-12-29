@@ -31,7 +31,7 @@ fun SaveSurplusDialog(
     onDismiss: () -> Unit,
     onSave: (amount: Double, goalId: Long) -> Unit
 ) {
-    var text by remember { mutableStateOf(surplus.toLong().toString()) }
+    var text by remember { mutableStateOf(formatInputNumber(surplus)) }
     var dest by remember { mutableStateOf(EMERGENCY_ID) }
     val amount = parseNumber(text)
     val valid = amount != null && amount > 0 && amount <= surplus + 0.5
@@ -85,7 +85,7 @@ fun LimitedAmountDialog(
     onDismiss: () -> Unit,
     onSave: (Double) -> Unit
 ) {
-    var text by remember { mutableStateOf(if (initial > 0) initial.toLong().toString() else "") }
+    var text by remember { mutableStateOf(formatInputNumber(initial)) }
     val value = parseNumber(text)
     val valid = value != null && value > 0 && value <= max + 0.5
 
@@ -115,8 +115,8 @@ fun EmergencySettingsDialog(
     onDismiss: () -> Unit,
     onSave: (target: Double, monthly: Double) -> Unit
 ) {
-    var targetText by remember { mutableStateOf(if (target > 0) target.toLong().toString() else "") }
-    var monthlyText by remember { mutableStateOf(if (monthly > 0) monthly.toLong().toString() else "") }
+    var targetText by remember { mutableStateOf(formatInputNumber(target)) }
+    var monthlyText by remember { mutableStateOf(formatInputNumber(monthly)) }
 
     val t = if (targetText.isBlank()) 0.0 else parseNumber(targetText)
     val m = if (monthlyText.isBlank()) 0.0 else parseNumber(monthlyText)

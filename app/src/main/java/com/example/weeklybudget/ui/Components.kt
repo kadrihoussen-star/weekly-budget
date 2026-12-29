@@ -56,7 +56,20 @@ object Currency {
 
 val CurrencyOptions = listOf("دج", "$", "€", "£", "ر.س", "د.إ", "د.م", "د.ت")
 
-fun money(v: Double): String = String.format(Locale.US, "%,.0f", v) + " " + Currency.label
+fun money(v: Double): String {
+    val absDiff = kotlin.math.abs(v - kotlin.math.rint(v))
+    val pattern = if (absDiff < 0.005) "%,.0f" else "%,.2f"
+    val normalized = if (kotlin.math.abs(v) < 0.005) 0.0 else v
+    return String.format(Locale.US, pattern, normalized) + " " + Currency.label
+}
+
+/** تهيئة رقم للعرض داخل حقل تعديل بدون اقتطاع الكسور العشرية. */
+fun formatInputNumber(v: Double): String {
+    if (v <= 0.0) return ""
+    val absDiff = kotlin.math.abs(v - kotlin.math.rint(v))
+    return if (absDiff < 0.005) v.toLong().toString()
+    else String.format(Locale.US, "%.2f", v).trimEnd('0').trimEnd('.')
+}
 
 private val DayMonth: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("ar"))
 
@@ -120,6 +133,11 @@ fun ProgressBar(
     height: Dp = 8.dp,
     track: Color = MaterialTheme.colorScheme.surfaceVariant
 ) {
+    val animated by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 380),
+        label = "progress"
+    )
     Box(
         modifier
             .fillMaxWidth()
@@ -130,7 +148,7 @@ fun ProgressBar(
         Box(
             Modifier
                 .fillMaxHeight()
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .fillMaxWidth(animated)
                 .clip(RoundedCornerShape(50))
                 .background(color)
         )

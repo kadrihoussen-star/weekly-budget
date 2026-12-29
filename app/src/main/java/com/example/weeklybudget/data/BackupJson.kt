@@ -89,6 +89,32 @@ object BackupJson {
         }
     }.toString(2)
 
+    /** ملخص سريع للنسخة قبل تأكيد الاستعادة. */
+    data class BackupSummary(
+        val budgetsCount: Int,
+        val expensesCount: Int,
+        val billsCount: Int,
+        val goalsCount: Int,
+        val debtsCount: Int,
+        val emergencyCount: Int,
+        val exportedAtMillis: Long
+    )
+
+    fun preview(text: String): BackupSummary? = runCatching {
+        val o = JSONObject(text)
+        require(o.optString("format") == FORMAT)
+        require(o.optInt("version", 0) <= VERSION)
+        BackupSummary(
+            budgetsCount = o.optJSONArray("budgets")?.length() ?: 0,
+            expensesCount = o.optJSONArray("expenses")?.length() ?: 0,
+            billsCount = o.optJSONArray("bills")?.length() ?: 0,
+            goalsCount = o.optJSONArray("goals")?.length() ?: 0,
+            debtsCount = o.optJSONArray("debts")?.length() ?: 0,
+            emergencyCount = o.optJSONArray("emergencyEntries")?.length() ?: 0,
+            exportedAtMillis = o.optLong("exportedAt", 0L)
+        )
+    }.getOrNull()
+
     /** يرمي استثناءً إن لم يكن الملف نسخة صالحة من هذا التطبيق. الحقول الجديدة اختيارية ليُقبل الملف القديم. */
     fun decode(text: String): Snapshot {
         val o = JSONObject(text)
@@ -97,25 +123,25 @@ object BackupJson {
 
         return Snapshot(
             budgets = o.getJSONArray("budgets").toList {
-                MonthBudget(it.getString("monthKey"), it.getDouble("income"), it.getInt("startDay"), it.getBoolean("rollover"))
+                MonthBudget(it.getString("monthKey"), it.getDouble("income"), it.getInt("startDay"), it.optBoolean("rollover", true))
             },
             categories = o.getJSONArray("categories").toList {
-                Category(it.getLong("id"), it.getString("name"), it.getString("iconKey"), it.getDouble("weeklyLimit"), it.getInt("sortOrder"))
+                Category(it.getLong("id"), it.getString("name"), it.optString("iconKey", "other"), it.optDouble("weeklyLimit", 0.0), it.optInt("sortOrder", 0))
             },
             expenses = o.getJSONArray("expenses").toList {
-                Expense(it.getLong("id"), it.getString("monthKey"), it.getLong("epochDay"), it.getDouble("amount"), it.getLong("categoryId"), it.getString("note"))
+                Expense(it.getLong("id"), it.getString("monthKey"), it.getLong("epochDay"), it.getDouble("amount"), it.getLong("categoryId"), it.optString("note", ""))
             },
             bills = o.getJSONArray("bills").toList {
-                Bill(it.getLong("id"), it.getString("monthKey"), it.getString("name"), it.getDouble("amount"), it.getString("iconKey"), it.getInt("dueDay"), it.getBoolean("paid"))
+                Bill(it.getLong("id"), it.getString("monthKey"), it.getString("name"), it.getDouble("amount"), it.optString("iconKey", "receipt"), it.getInt("dueDay"), it.optBoolean("paid", false))
             },
             debts = o.getJSONArray("debts").toList {
-                Debt(it.getLong("id"), it.getString("name"), it.getDouble("total"), it.getDouble("monthlyInstallment"))
+                Debt(it.getLong("id"), it.getString("name"), it.getDouble("total"), it.optDouble("monthlyInstallment", 0.0))
             },
             debtPayments = o.getJSONArray("debtPayments").toList {
                 DebtPayment(it.getLong("id"), it.getLong("debtId"), it.getLong("epochDay"), it.getDouble("amount"))
             },
             goals = o.getJSONArray("goals").toList {
-                SavingsGoal(it.getLong("id"), it.getString("name"), it.getDouble("target"), it.getDouble("monthlyContribution"))
+                SavingsGoal(it.getLong("id"), it.getString("name"), it.getDouble("target"), it.optDouble("monthlyContribution", 0.0))
             },
             entries = o.getJSONArray("entries").toList {
                 SavingsEntry(it.getLong("id"), it.getLong("goalId"), it.getLong("epochDay"), it.getDouble("amount"), it.optString("source", ""))
@@ -123,25 +149,25 @@ object BackupJson {
             adjustments = o.optJSONArray("adjustments").toList {
                 WeekAdjustment(
                     it.getLong("id"), it.getString("monthKey"), it.getInt("weekIndex"), it.getString("kind"),
-                    it.getDouble("amount"), it.getLong("epochDay"), it.getLong("goalId"), it.getLong("entryId")
+                    it.getDouble("amount"), it.getLong("epochDay"), it.optLong("goalId", -1L), it.optLong("entryId", 0L)
                 )
             },
             emergencyEntries = o.optJSONArray("emergencyEntries").toList {
                 EmergencyEntry(it.getLong("id"), it.getLong("epochDay"), it.getDouble("amount"), it.optString("note", ""), it.optString("source", ""))
             },
             emergencySettings = o.optJSONObject("emergencySettings")?.let {
-                EmergencySettings(0, it.getDouble("target"), it.getDouble("monthlyContribution"))
+                EmergencySettings(0, it.optDouble("target", 0.0), it.optDouble("monthlyContribution", 0.0))
             },
             profile = o.optJSONObject("profile")?.let {
                 Profile(
                     id = 0,
-                    name = it.getString("name"),
+                    name = it.optString("name", ""),
                     phone = "",
                     email = it.optString("email", ""),
                     city = it.optString("city", ""),
                     currency = it.optString("currency", "دج"),
                     photoPath = "",
-                    createdEpochDay = it.getLong("createdEpochDay")
+                    createdEpochDay = it.optLong("createdEpochDay", 0L)
                 )
             }
         )

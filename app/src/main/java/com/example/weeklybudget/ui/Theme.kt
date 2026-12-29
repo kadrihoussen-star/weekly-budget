@@ -1,10 +1,14 @@
 package com.example.weeklybudget.ui
 
+import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
@@ -44,10 +48,45 @@ private val Dark = darkColorScheme(
     onBackground = Color(0xFFE2E8F0)
 )
 
+enum class ThemeMode(val label: String) {
+    SYSTEM("تلقائي"),
+    LIGHT("فاتح"),
+    DARK("داكن")
+}
+
+object ThemePrefs {
+    private const val PREFS = "app_theme"
+    private const val KEY_MODE = "mode"
+
+    var mode by mutableStateOf(ThemeMode.SYSTEM)
+        private set
+
+    fun load(context: Context) {
+        val name = context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_MODE, ThemeMode.SYSTEM.name)
+        mode = runCatching { ThemeMode.valueOf(name ?: ThemeMode.SYSTEM.name) }.getOrDefault(ThemeMode.SYSTEM)
+    }
+
+    fun set(context: Context, newMode: ThemeMode) {
+        mode = newMode
+        context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_MODE, newMode.name)
+            .apply()
+    }
+}
+
 @Composable
 fun WeeklyBudgetTheme(content: @Composable () -> Unit) {
+    val dark = when (ThemePrefs.mode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) Dark else Light,
+        colorScheme = if (dark) Dark else Light,
         content = content
     )
 }

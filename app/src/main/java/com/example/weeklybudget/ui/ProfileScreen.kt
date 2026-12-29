@@ -24,9 +24,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
@@ -85,7 +85,7 @@ fun ProfileScreen(state: UiState, profile: Profile?, vm: BudgetViewModel, onBack
         }
     }
 
-    val nameOk = name.trim().length >= 2
+    val nameOk = name.isBlank() || name.trim().length >= 2
     val changed = profile == null ||
         name.trim() != profile.name || email.trim() != profile.email ||
         city.trim() != profile.city || currency != profile.currency
@@ -97,7 +97,7 @@ fun ProfileScreen(state: UiState, profile: Profile?, vm: BudgetViewModel, onBack
                 title = { Text("الملف الشخصي", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     // السهم يشير إلى اليمين لأن الاتجاه من اليمين إلى اليسار.
-                    IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowForward, contentDescription = "رجوع") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "رجوع") }
                 }
             )
         }
@@ -152,7 +152,7 @@ fun ProfileScreen(state: UiState, profile: Profile?, vm: BudgetViewModel, onBack
                     state.goals.any { it.saved > 0 } || state.totalSaved > 0),
                 Badge(Icons.Filled.Shield, "محصَّن", "أودع في صندوق الطوارئ",
                     state.emergency.balance > 0),
-                Badge(Icons.Filled.EmojiEvents, "منضبط", "أنهِ فترة بلا عجز أسبوعي",
+                Badge(Icons.Filled.EmojiEvents, "منضبط", "فترة بلا عجز أسبوعي",
                     state.hasBudget && state.totalSpent > 0 && state.deficitTotal == 0.0),
                 Badge(Icons.Filled.CheckCircle, "متحرر من الدين", "سدّد دينًا بالكامل",
                     state.debts.isNotEmpty() && state.debts.all { it.remaining == 0.0 })
@@ -202,8 +202,8 @@ fun ProfileScreen(state: UiState, profile: Profile?, vm: BudgetViewModel, onBack
                 SectionHeader("بياناتي")
                 OutlinedTextField(
                     value = name, onValueChange = { name = it },
-                    label = { Text("الاسم") }, singleLine = true,
-                    isError = name.isNotEmpty() && !nameOk, modifier = Modifier.fillMaxWidth()
+                    label = { Text("الاسم (اختياري)") }, singleLine = true,
+                    isError = name.isNotBlank() && !nameOk, modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = email, onValueChange = { email = it },
@@ -222,7 +222,10 @@ fun ProfileScreen(state: UiState, profile: Profile?, vm: BudgetViewModel, onBack
                     }
                 }
                 Button(
-                    onClick = { vm.saveProfile(name.trim(), email.trim(), city.trim(), currency) },
+                    onClick = {
+                        vm.saveProfile(name.trim(), email.trim(), city.trim(), currency)
+                        Toast.makeText(context, "تم حفظ الملف الشخصي", Toast.LENGTH_SHORT).show()
+                    },
                     enabled = nameOk && changed,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("حفظ") }

@@ -13,7 +13,7 @@ data class MonthBudget(
     @PrimaryKey val monthKey: String,
     val income: Double,
     val startDay: Int = 1,
-    /** ترحيل المتبقي (أو العجز) من الأسبوع إلى الأسبوع التالي. */
+    /** ترحيل الفائض فقط من الأسبوع إلى الأسبوع التالي (العجز لا يُرحَّل). */
     val rollover: Boolean = true
 )
 

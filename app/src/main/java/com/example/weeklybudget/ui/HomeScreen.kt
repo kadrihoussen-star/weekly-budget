@@ -1,26 +1,34 @@
 package com.example.weeklybudget.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
@@ -36,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +57,8 @@ import com.example.weeklybudget.data.Profile
 import com.example.weeklybudget.data.WeekAdjustment
 import com.example.weeklybudget.domain.CategorySpend
 import com.example.weeklybudget.domain.WeekSummary
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 @Composable
 fun HomeScreen(
@@ -59,6 +70,9 @@ fun HomeScreen(
 ) {
     var saveFor by remember { mutableStateOf<WeekSummary?>(null) }
     var coverFor by remember { mutableStateOf<WeekSummary?>(null) }
+    val snackbar = LocalSnackbar.current
+    val scope = rememberCoroutineScope()
+    val today = remember { LocalDate.now() }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -67,7 +81,7 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item { GreetingRow(profile, onOpenProfile) }
-            item { HeroCard(state) }
+            item { HeroCard(state, today) }
 
             if (!state.hasBudget) {
                 item { SetupCard(onOpenSettings) }
@@ -76,6 +90,10 @@ fun HomeScreen(
             }
 
             item { ObligationsCard(state) }
+
+            if (state.totalSpent > 0) {
+                item { CategoryBreakdownCard(state) }
+            }
 
             if (state.deficitTotal > 0) {
                 item { DeficitCard(state) }
@@ -86,9 +104,13 @@ fun HomeScreen(
                 WeekCard(
                     week = week,
                     isCurrent = week.index == state.currentWeek,
+                    today = today,
                     onSave = { saveFor = week },
                     onCover = { coverFor = week },
-                    onUndo = { vm.undoAdjustment(it) }
+                    onUndo = { adj ->
+                        vm.undoAdjustment(adj)
+                        scope.launch { snackbar.showSnackbar("تم التراجع عن العملية") }
+                    }
                 )
             }
         }
@@ -103,6 +125,7 @@ fun HomeScreen(
             onSave = { amount, goalId ->
                 vm.saveWeekSurplus(week.index, amount, goalId)
                 saveFor = null
+                scope.launch { snackbar.showSnackbar("تم ادخار ${money(amount)}") }
             }
         )
     }
@@ -111,7 +134,8 @@ fun HomeScreen(
         val max = minOf(week.deficit, balance)
         LimitedAmountDialog(
             title = "تغطية عجز الأسبوع ${week.index + 1}",
-            hint = "العجز ${money(week.deficit)} · رصيد الطوارئ ${money(balance)}",
+            hint = if (balance > 0) "العجز ${money(week.deficit)} · رصيد الطوارئ ${money(balance)}"
+            else "لا يوجد رصيد في صندوق الطوارئ حاليًا.",
             initial = max,
             max = max,
             confirmLabel = "تغطية",
@@ -119,13 +143,18 @@ fun HomeScreen(
             onSave = {
                 vm.coverWeekDeficit(week.index, it)
                 coverFor = null
+                scope.launch { snackbar.showSnackbar("تمت تغطية ${money(it)} من الطوارئ") }
             }
         )
     }
 }
 
 @Composable
-private fun HeroCard(state: UiState) {
+private fun HeroCard(state: UiState, today: LocalDate) {
+    val activeWeek = state.currentWeek?.let { idx -> state.weeks.getOrNull(idx) }
+    val dailySafe = activeWeek?.dailyAllowance(today) ?: 0.0
+    val daysLeft = activeWeek?.daysLeftFrom(today) ?: 0
+
     Box(
         Modifier
             .fillMaxWidth()
@@ -134,13 +163,32 @@ private fun HeroCard(state: UiState) {
             .padding(20.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.DateRange, null, tint = Color.White.copy(alpha = 0.85f))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "${fmtDate(state.period.start)} - ${fmtDate(state.period.end)}",
-                    color = Color.White.copy(alpha = 0.85f)
-                )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.DateRange, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "${fmtDate(state.period.start)} - ${fmtDate(state.period.end)}",
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                if (activeWeek != null && daysLeft > 0 && dailySafe > 0) {
+                    Text(
+                        "≈ ${money(dailySafe)} / يوم",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.2f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
             Column {
                 Text("المتبقي للمصروف", color = Color.White.copy(alpha = 0.8f))
@@ -234,6 +282,73 @@ private fun ObligationRow(icon: ImageVector, label: String, value: Double, tint:
     }
 }
 
+/** توزيع مصاريف الفترة حسب الفئة بشريط مكدّس ملون. */
+@Composable
+private fun CategoryBreakdownCard(state: UiState) {
+    val totals = remember(state.weeks) {
+        val map = LinkedHashMap<Long, CategorySpend>()
+        state.weeks.forEach { w ->
+            w.byCategory.forEach { cs ->
+                if (cs.spent > 0) {
+                    val prev = map[cs.category.id]
+                    map[cs.category.id] = CategorySpend(cs.category, (prev?.spent ?: 0.0) + cs.spent)
+                }
+            }
+        }
+        map.values.sortedByDescending { it.spent }
+    }
+    val total = totals.sumOf { it.spent }
+    if (total <= 0) return
+
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(Icons.Filled.PieChart, MaterialTheme.colorScheme.primary, size = 34.dp)
+            Spacer(Modifier.width(10.dp))
+            Text("توزيع المصاريف", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(money(total), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(12.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            totals.forEach { cs ->
+                val weight = (cs.spent / total).toFloat().coerceAtLeast(0.01f)
+                Box(
+                    Modifier
+                        .weight(weight)
+                        .fillMaxHeight()
+                        .background(categoryColor(cs.category.id))
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            totals.forEach { cs ->
+                val pct = ((cs.spent / total) * 100).toInt()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(categoryColor(cs.category.id))
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(cs.category.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "$pct%",
+                        color = MaterialTheme.colorScheme.secondary,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(end = 10.dp)
+                    )
+                    Text(money(cs.spent), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
 /** سجل العجز: الأسابيع التي تجاوزت ميزانيتها. العجز لا يُرحَّل، ويمكن تغطيته من صندوق الطوارئ. */
 @Composable
 private fun DeficitCard(state: UiState) {
@@ -261,12 +376,25 @@ private fun DeficitCard(state: UiState) {
 private fun WeekCard(
     week: WeekSummary,
     isCurrent: Boolean,
+    today: LocalDate,
     onSave: () -> Unit,
     onCover: () -> Unit,
     onUndo: (WeekAdjustment) -> Unit
 ) {
+    var expanded by remember(week.index, isCurrent) {
+        mutableStateOf(isCurrent || week.spent > 0 || week.adjustments.isNotEmpty())
+    }
+    val daysLeft = if (isCurrent) week.daysLeftFrom(today) else 0
+    val dailySafe = if (isCurrent) week.dailyAllowance(today) else 0.0
+
     AppCard(border = if (isCurrent) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             IconBadge(Icons.Filled.DateRange, MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -299,6 +427,13 @@ private fun WeekCard(
                     color = if (week.remaining < 0) Negative else Positive
                 )
             }
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = if (expanded) "طي" else "توسيع",
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(20.dp)
+            )
         }
 
         ProgressBar(week.progress, progressColor(week.progress, week.isOver))
@@ -306,6 +441,16 @@ private fun WeekCard(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("المتاح ${money(week.available)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             Text("المصروف ${money(week.spent)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            if (week.saved > 0) {
+                Text("المدّخر ${money(week.saved)}", style = MaterialTheme.typography.bodySmall, color = Positive)
+            }
+        }
+        if (isCurrent && daysLeft > 0 && dailySafe > 0) {
+            Text(
+                "يتبقى $daysLeft يوم · المسموح يوميًا ≈ ${money(dailySafe)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
         if (week.carried > 0) {
             Text(
@@ -350,13 +495,22 @@ private fun WeekCard(
                     color = if (a.kind == WeekAdjustment.SAVE) Positive else MaterialTheme.colorScheme.secondary
                 )
                 IconButton(onClick = { onUndo(a) }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Filled.Delete, "تراجع", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
+                    Icon(
+                        Icons.AutoMirrored.Filled.Undo,
+                        "تراجع",
+                        Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.secondary
+                    )
                 }
             }
         }
 
-        HorizontalDivider()
-        week.byCategory.forEach { CategoryLine(it) }
+        AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HorizontalDivider()
+                week.byCategory.forEach { CategoryLine(it) }
+            }
+        }
     }
 }
 

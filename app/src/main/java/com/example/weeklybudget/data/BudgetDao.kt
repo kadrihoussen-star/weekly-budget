@@ -44,8 +44,11 @@ interface BudgetDao {
     @Query("SELECT * FROM expense WHERE monthKey = :key ORDER BY epochDay DESC, id DESC")
     fun observeExpenses(key: String): Flow<List<Expense>>
 
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertExpense(expense: Expense)
+
+    @Update
+    suspend fun updateExpense(expense: Expense)
 
     @Delete
     suspend fun deleteExpense(expense: Expense)
@@ -57,7 +60,7 @@ interface BudgetDao {
     @Query("SELECT * FROM bill WHERE monthKey = :key ORDER BY dueDay, id")
     suspend fun billsOf(key: String): List<Bill>
 
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBill(bill: Bill)
 
     @Update
@@ -73,13 +76,16 @@ interface BudgetDao {
     @Insert
     suspend fun insertDebt(debt: Debt)
 
+    @Update
+    suspend fun updateDebt(debt: Debt)
+
     @Query("DELETE FROM debt WHERE id = :id")
     suspend fun deleteDebt(id: Long)
 
     @Query("SELECT * FROM debt_payment ORDER BY epochDay DESC, id DESC")
     fun observeDebtPayments(): Flow<List<DebtPayment>>
 
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDebtPayment(payment: DebtPayment)
 
     @Delete
@@ -95,13 +101,16 @@ interface BudgetDao {
     @Insert
     suspend fun insertGoal(goal: SavingsGoal)
 
+    @Update
+    suspend fun updateGoal(goal: SavingsGoal)
+
     @Query("DELETE FROM savings_goal WHERE id = :id")
     suspend fun deleteGoal(id: Long)
 
     @Query("SELECT * FROM savings_entry ORDER BY epochDay DESC, id DESC")
     fun observeSavingsEntries(): Flow<List<SavingsEntry>>
 
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSavingsEntry(entry: SavingsEntry): Long
 
     @Query("DELETE FROM savings_entry WHERE id = :id")
@@ -121,7 +130,7 @@ interface BudgetDao {
     @Query("SELECT * FROM emergency_entry ORDER BY epochDay DESC, id DESC")
     fun observeEmergencyEntries(): Flow<List<EmergencyEntry>>
 
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEmergencyEntry(e: EmergencyEntry): Long
 
     @Query("DELETE FROM emergency_entry WHERE id = :id")

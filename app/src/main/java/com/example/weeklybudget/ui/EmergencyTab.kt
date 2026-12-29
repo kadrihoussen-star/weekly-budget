@@ -22,17 +22,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 private val EmergencyColor = Color(0xFF0EA5E9)
 
@@ -42,6 +46,8 @@ fun EmergencyTab(state: UiState, vm: BudgetViewModel) {
     var showDeposit by remember { mutableStateOf(false) }
     var showWithdraw by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    val snackbar = LocalSnackbar.current
+    val scope = rememberCoroutineScope()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -124,7 +130,7 @@ fun EmergencyTab(state: UiState, vm: BudgetViewModel) {
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            fmtEpoch(entry.epochDay),
+                            fmtEpoch(entry.epochDay) + if (entry.source.isNotEmpty()) " · تراجع من الرئيسية" else "",
                             color = MaterialTheme.colorScheme.secondary,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -136,7 +142,20 @@ fun EmergencyTab(state: UiState, vm: BudgetViewModel) {
                     )
                     // القيود الناشئة من الأسابيع يُتراجع عنها من بطاقة الأسبوع نفسها.
                     if (entry.source.isEmpty()) {
-                        IconButton(onClick = { vm.deleteEmergencyEntry(entry) }, modifier = Modifier.size(36.dp)) {
+                        IconButton(
+                            onClick = {
+                                vm.deleteEmergencyEntry(entry)
+                                scope.launch {
+                                    val res = snackbar.showSnackbar(
+                                        message = "تم حذف الحركة",
+                                        actionLabel = "تراجع",
+                                        duration = SnackbarDuration.Short
+                                    )
+                                    if (res == SnackbarResult.ActionPerformed) vm.restoreEmergencyEntry(entry)
+                                }
+                            },
+                            modifier = Modifier.size(36.dp)
+                        ) {
                             Icon(Icons.Filled.Delete, "حذف", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
                         }
                     }
@@ -146,23 +165,21 @@ fun EmergencyTab(state: UiState, vm: BudgetViewModel) {
     }
 
     if (showDeposit) {
-        AmountDialog(
+        AmountNoteDialog(
             title = "إيداع في صندوق الطوارئ",
-            initial = 0.0,
             confirmLabel = "إيداع",
             onDismiss = { showDeposit = false },
-            onSave = { vm.addEmergencyEntry(it, ""); showDeposit = false }
+            onSave = { amount, note -> vm.addEmergencyEntry(amount, note); showDeposit = false }
         )
     }
     if (showWithdraw) {
-        LimitedAmountDialog(
+        AmountNoteDialog(
             title = "سحب من صندوق الطوارئ",
             hint = "الرصيد المتاح ${money(e.balance)}",
-            initial = 0.0,
             max = e.balance,
             confirmLabel = "سحب",
             onDismiss = { showWithdraw = false },
-            onSave = { vm.addEmergencyEntry(-it, ""); showWithdraw = false }
+            onSave = { amount, note -> vm.addEmergencyEntry(-amount, note); showWithdraw = false }
         )
     }
     if (showSettings) {

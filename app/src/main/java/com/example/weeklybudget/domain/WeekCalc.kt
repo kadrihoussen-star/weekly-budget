@@ -64,6 +64,17 @@ data class WeekSummary(
             else -> ((spent + saved) / available).toFloat().coerceIn(0f, 1f)
         }
     val isOver: Boolean get() = remaining < 0
+    /** عدد الأيام المتبقية شاملةً اليوم، أو 0 إن انتهى الأسبوع. */
+    fun daysLeftFrom(today: LocalDate): Int = when {
+        today.isAfter(end) -> 0
+        today.isBefore(start) -> (ChronoUnit.DAYS.between(start, end) + 1).toInt()
+        else -> (ChronoUnit.DAYS.between(today, end) + 1).toInt()
+    }
+    /** المبلغ الآمن للصرف اليومي خلال الأيام المتبقية من هذا الأسبوع. */
+    fun dailyAllowance(today: LocalDate): Double {
+        val days = daysLeftFrom(today)
+        return if (days <= 0 || remaining <= 0) 0.0 else remaining / days
+    }
 }
 
 /**

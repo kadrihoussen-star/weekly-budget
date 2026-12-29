@@ -34,6 +34,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lock = LockManager(this)
+        ThemePrefs.load(this)
         locked = lock.isEnabled
         enableEdgeToEdge()
         setContent {

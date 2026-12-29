@@ -83,19 +83,27 @@ private fun showBiometric(activity: FragmentActivity, onSuccess: () -> Unit) {
 fun LockScreen(lock: LockManager, promptKey: Int, onUnlocked: () -> Unit) {
     val context = LocalContext.current
     val activity = remember(context) { context.findFragmentActivity() }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val length = lock.pinLength
     val canUseBiometric = remember { lock.biometricEnabled && activity != null && biometricAvailable(context) }
 
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
-    var failures by remember { mutableIntStateOf(0) }
-    var blockedUntil by remember { mutableLongStateOf(0L) }
+    var failures by remember { mutableIntStateOf(lock.failedAttempts) }
+    var blockedUntil by remember { mutableLongStateOf(lock.blockedUntilMillis) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val blocked = now < blockedUntil
 
-    // يُعاد عرض البصمة كلما عاد التطبيق إلى الواجهة (promptKey يتغير في onResume).
+    val handleUnlock: () -> Unit = {
+        lock.resetFailures()
+        onUnlocked()
+    }
+
+    // يُعاد عرض البصمة كلما عاد التطبيق إلى الواجهة (promptKey يتغير في onResume) ما لم يكن الإدخال محظورًا.
     LaunchedEffect(promptKey) {
-        if (canUseBiometric) activity?.let { showBiometric(it, onUnlocked) }
+        if (canUseBiometric && System.currentTimeMillis() >= blockedUntil) {
+            activity?.let { showBiometric(it, handleUnlock) }
+        }
     }
     LaunchedEffect(blockedUntil) {
         while (System.currentTimeMillis() < blockedUntil) {
@@ -107,19 +115,24 @@ fun LockScreen(lock: LockManager, promptKey: Int, onUnlocked: () -> Unit) {
 
     fun onDigit(d: String) {
         if (blocked || pin.length >= length) return
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
         error = false
         pin += d
         if (pin.length == length) {
             if (lock.verify(pin)) {
-                onUnlocked()
+                handleUnlock()
             } else {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                 pin = ""
                 error = true
                 failures++
+                lock.failedAttempts = failures
                 if (failures >= MAX_FAILURES) {
                     failures = 0
+                    lock.failedAttempts = 0
                     now = System.currentTimeMillis()
                     blockedUntil = now + BLOCK_MILLIS
+                    lock.blockedUntilMillis = blockedUntil
                 }
             }
         }
@@ -139,7 +152,7 @@ fun LockScreen(lock: LockManager, promptKey: Int, onUnlocked: () -> Unit) {
             Text(
                 when {
                     blocked -> "محاولات كثيرة، حاول بعد ${((blockedUntil - now) / 1000).coerceAtLeast(1)} ثانية"
-                    error -> "الرمز غير صحيح"
+                    error -> "الرمز غير صحيح · المحاولات المتبقية: ${MAX_FAILURES - failures}"
                     else -> "أدخل الرمز السري"
                 },
                 color = Color.White.copy(alpha = 0.9f)
@@ -165,15 +178,18 @@ fun LockScreen(lock: LockManager, promptKey: Int, onUnlocked: () -> Unit) {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        if (canUseBiometric) {
-                            KeyButton(onClick = { activity?.let { showBiometric(it, onUnlocked) } }) {
+                        if (canUseBiometric && !blocked) {
+                            KeyButton(onClick = { activity?.let { showBiometric(it, handleUnlock) } }) {
                                 Icon(Icons.Filled.Fingerprint, "بصمة", tint = Color.White, modifier = Modifier.size(30.dp))
                             }
                         } else {
                             Spacer(Modifier.size(72.dp))
                         }
                         KeyButton(onClick = { onDigit("0") }) { KeyLabel("0") }
-                        KeyButton(onClick = { if (pin.isNotEmpty()) pin = pin.dropLast(1) }) { KeyLabel("⌫") }
+                        KeyButton(onClick = {
+                            error = false
+                            if (pin.isNotEmpty()) pin = pin.dropLast(1)
+                        }) { KeyLabel("⌫") }
                     }
                 }
             }

@@ -73,7 +73,12 @@ fun BackupCard(vm: BudgetViewModel) {
                     context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
                 }.getOrNull()
             }
-            if (text == null) toast(context, "تعذّرت قراءة الملف") else pendingImport = text
+            when {
+                text == null -> toast(context, "تعذّرت قراءة الملف")
+                com.example.weeklybudget.data.BackupJson.preview(text) == null ->
+                    toast(context, "الملف ليس نسخة احتياطية صالحة لهذا التطبيق")
+                else -> pendingImport = text
+            }
         }
     }
 
@@ -99,7 +104,10 @@ fun BackupCard(vm: BudgetViewModel) {
                         try {
                             val json = vm.exportJson()
                             val file = withContext(Dispatchers.IO) {
-                                val dir = File(context.cacheDir, "backups").apply { mkdirs() }
+                                val dir = File(context.cacheDir, "backups").apply {
+                                    mkdirs()
+                                    listFiles()?.forEach { it.delete() }
+                                }
                                 File(dir, fileName).apply { writeText(json) }
                             }
                             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -133,10 +141,15 @@ fun BackupCard(vm: BudgetViewModel) {
     }
 
     pendingImport?.let { text ->
+        val summary = remember(text) { com.example.weeklybudget.data.BackupJson.preview(text) }
+        val details = summary?.let {
+            "\n\nمحتوى النسخة: ${it.budgetsCount} أشهر · ${it.expensesCount} مصاريف · " +
+                "${it.billsCount} فواتير · ${it.goalsCount} أهداف ادخار · ${it.debtsCount} ديون"
+        } ?: ""
         AlertDialog(
             onDismissRequest = { pendingImport = null },
             title = { Text("استعادة النسخة؟") },
-            text = { Text("ستُستبدل كل بياناتك الحالية (الدخل والمصاريف والفواتير والادخار والديون) بمحتوى الملف.") },
+            text = { Text("ستُستبدل كل بياناتك الحالية بمحتوى الملف.$details") },
             confirmButton = {
                 TextButton(onClick = {
                     pendingImport = null

@@ -91,7 +91,8 @@ data class UiState(
     val emergencyPlanned: Double = 0.0,
     val weeks: List<WeekSummary> = emptyList(),
     val totalSpent: Double = 0.0,
-    val currentWeek: Int? = null
+    val currentWeek: Int? = null,
+    val isCurrentPeriod: Boolean = true
 ) {
     val obligations: Double get() = billsTotal + debtPlanned + savingsPlanned + emergencyPlanned
     val distributable: Double get() = income - obligations
@@ -230,13 +231,20 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
             emergencyPlanned = emergencyPlanned,
             weeks = computeWeeks(period, distributable, rollover, c.expenses, c.categories, x.adjustments),
             totalSpent = c.expenses.sumOf { it.amount },
-            currentWeek = if (period.contains(today)) period.weekIndexOf(today) else null
+            currentWeek = if (period.contains(today)) period.weekIndexOf(today) else null,
+            isCurrentPeriod = period.contains(today)
         )
     }
 
     // ---- التنقل بين الفترات ----
     fun previousMonth() { month.value = month.value.minusMonths(1) }
     fun nextMonth() { month.value = month.value.plusMonths(1) }
+    fun goToCurrentMonth() {
+        val today = LocalDate.now()
+        val startDay = state.value.startDay
+        val start = periodOf(YearMonth.from(today), startDay).start
+        month.value = if (today.isBefore(start)) YearMonth.from(today).minusMonths(1) else YearMonth.from(today)
+    }
 
     // ---- الدخل والفترة ----
     fun saveBudget(income: Double, startDay: Int, rollover: Boolean) = viewModelScope.launch {
@@ -256,7 +264,20 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    fun updateExpense(expense: Expense, amount: Double, categoryId: Long, note: String, date: LocalDate) =
+        viewModelScope.launch {
+            dao.updateExpense(
+                expense.copy(
+                    epochDay = date.toEpochDay(),
+                    amount = amount,
+                    categoryId = categoryId,
+                    note = note
+                )
+            )
+        }
+
     fun deleteExpense(e: Expense) = viewModelScope.launch { dao.deleteExpense(e) }
+    fun restoreExpense(e: Expense) = viewModelScope.launch { dao.insertExpense(e) }
 
     // ---- الفئات ----
     fun addCategory(name: String, iconKey: String, weeklyLimit: Double) = viewModelScope.launch {
@@ -264,8 +285,8 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         dao.insertCategory(Category(name = name, iconKey = iconKey, weeklyLimit = weeklyLimit, sortOrder = order))
     }
 
-    fun updateCategoryLimit(c: Category, limit: Double) = viewModelScope.launch {
-        dao.updateCategory(c.copy(weeklyLimit = limit))
+    fun updateCategory(c: Category, name: String, iconKey: String, limit: Double) = viewModelScope.launch {
+        dao.updateCategory(c.copy(name = name, iconKey = iconKey, weeklyLimit = limit))
     }
 
     fun deleteCategory(c: Category) = viewModelScope.launch { dao.deleteCategory(c) }
@@ -275,17 +296,27 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         dao.insertBill(Bill(monthKey = month.value.toString(), name = name, amount = amount, iconKey = iconKey, dueDay = dueDay))
     }
 
+    fun updateBill(bill: Bill, name: String, amount: Double, iconKey: String, dueDay: Int) = viewModelScope.launch {
+        dao.updateBill(bill.copy(name = name, amount = amount, iconKey = iconKey, dueDay = dueDay))
+    }
+
     fun toggleBillPaid(b: Bill) = viewModelScope.launch { dao.updateBill(b.copy(paid = !b.paid)) }
     fun deleteBill(b: Bill) = viewModelScope.launch { dao.deleteBill(b) }
+    fun restoreBill(b: Bill) = viewModelScope.launch { dao.insertBill(b) }
 
-    fun copyBillsFromPreviousMonth() = viewModelScope.launch {
+    fun copyBillsFromPreviousMonth(onDone: (Int) -> Unit = {}) = viewModelScope.launch {
         val previous = dao.billsOf(month.value.minusMonths(1).toString())
         previous.forEach { dao.insertBill(it.copy(id = 0, monthKey = month.value.toString(), paid = false)) }
+        onDone(previous.size)
     }
 
     // ---- الديون ----
     fun addDebt(name: String, total: Double, installment: Double) = viewModelScope.launch {
         dao.insertDebt(Debt(name = name, total = total, monthlyInstallment = installment))
+    }
+
+    fun updateDebt(debt: Debt, name: String, total: Double, installment: Double) = viewModelScope.launch {
+        dao.updateDebt(debt.copy(name = name, total = total, monthlyInstallment = installment))
     }
 
     fun deleteDebt(id: Long) = viewModelScope.launch {
@@ -298,10 +329,15 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteDebtPayment(p: DebtPayment) = viewModelScope.launch { dao.deleteDebtPayment(p) }
+    fun restoreDebtPayment(p: DebtPayment) = viewModelScope.launch { dao.insertDebtPayment(p) }
 
     // ---- الادخار ----
     fun addGoal(name: String, target: Double, monthly: Double) = viewModelScope.launch {
         dao.insertGoal(SavingsGoal(name = name, target = target, monthlyContribution = monthly))
+    }
+
+    fun updateGoal(goal: SavingsGoal, name: String, target: Double, monthly: Double) = viewModelScope.launch {
+        dao.updateGoal(goal.copy(name = name, target = target, monthlyContribution = monthly))
     }
 
     fun deleteGoal(id: Long) = viewModelScope.launch {
@@ -314,6 +350,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteSavingsEntry(e: SavingsEntry) = viewModelScope.launch { dao.deleteSavingsEntry(e) }
+    fun restoreSavingsEntry(e: SavingsEntry) = viewModelScope.launch { dao.insertSavingsEntry(e) }
 
     // ---- ادخار فائض الأسبوع وتغطية عجزه ----
     /** ينقل [amount] من فائض الأسبوع إلى صندوق الطوارئ ([EMERGENCY_ID]) أو إلى هدف ادخار. */
@@ -367,6 +404,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteEmergencyEntry(e: EmergencyEntry) = viewModelScope.launch { dao.deleteEmergencyEntry(e.id) }
+    fun restoreEmergencyEntry(e: EmergencyEntry) = viewModelScope.launch { dao.insertEmergencyEntry(e) }
 
     fun saveEmergencySettings(target: Double, monthly: Double) = viewModelScope.launch {
         dao.upsertEmergencySettings(EmergencySettings(0, target, monthly))

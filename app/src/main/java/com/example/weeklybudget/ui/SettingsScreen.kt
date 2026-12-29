@@ -12,11 +12,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,14 +31,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.weeklybudget.data.Category
 import com.example.weeklybudget.data.Profile
 import com.example.weeklybudget.security.LockManager
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -46,14 +51,18 @@ fun SettingsScreen(
     profile: Profile?,
     onOpenProfile: () -> Unit
 ) {
+    val context = LocalContext.current
+    val snackbar = LocalSnackbar.current
+    val scope = rememberCoroutineScope()
+
     var incomeText by remember(state.period.ym, state.income) {
-        mutableStateOf(if (state.income > 0) state.income.toLong().toString() else "")
+        mutableStateOf(formatInputNumber(state.income))
     }
     var startDay by remember(state.period.ym, state.startDay) { mutableIntStateOf(state.startDay) }
     var rollover by remember(state.period.ym, state.rollover) { mutableStateOf(state.rollover) }
 
     var showAddCategory by remember { mutableStateOf(false) }
-    var editLimitFor by remember { mutableStateOf<Category?>(null) }
+    var editCategoryFor by remember { mutableStateOf<Category?>(null) }
     var deleteFor by remember { mutableStateOf<Category?>(null) }
 
     val income = parseNumber(incomeText)
@@ -62,7 +71,7 @@ fun SettingsScreen(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(16.dp, 16.dp, 16.dp, 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         ProfileSummaryCard(profile, onOpenProfile)
@@ -109,7 +118,12 @@ fun SettingsScreen(
             }
 
             Button(
-                onClick = { income?.let { vm.saveBudget(it, startDay, rollover) } },
+                onClick = {
+                    income?.let {
+                        vm.saveBudget(it, startDay, rollover)
+                        scope.launch { snackbar.showSnackbar("تم حفظ إعدادات الفترة") }
+                    }
+                },
                 enabled = income != null && income >= 0,
                 modifier = Modifier.fillMaxWidth()
             ) { Text("حفظ") }
@@ -119,6 +133,22 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.secondary,
                 style = MaterialTheme.typography.bodySmall
             )
+        }
+
+        AppCard {
+            SectionHeader("المظهر")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                IconBadge(Icons.Filled.DarkMode, MaterialTheme.colorScheme.primary, size = 34.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemeMode.entries.forEach { m ->
+                        FilterChip(
+                            selected = ThemePrefs.mode == m,
+                            onClick = { ThemePrefs.set(context, m) },
+                            label = { Text(m.label) }
+                        )
+                    }
+                }
+            }
         }
 
         AppCard {
@@ -141,8 +171,8 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
-                    IconButton(onClick = { editLimitFor = c }) {
-                        Icon(Icons.Filled.Edit, "تعديل السقف", tint = MaterialTheme.colorScheme.secondary)
+                    IconButton(onClick = { editCategoryFor = c }) {
+                        Icon(Icons.Filled.Edit, "تعديل الفئة", tint = MaterialTheme.colorScheme.secondary)
                     }
                     IconButton(onClick = { deleteFor = c }) {
                         Icon(Icons.Filled.Delete, "حذف", tint = MaterialTheme.colorScheme.secondary)
@@ -168,14 +198,14 @@ fun SettingsScreen(
             vm.addCategory(n, i, l); showAddCategory = false
         })
     }
-    editLimitFor?.let { c ->
-        AmountDialog(
-            title = "السقف الأسبوعي لـ «${c.name}»",
-            initial = c.weeklyLimit,
-            confirmLabel = "حفظ",
-            allowZero = true,
-            onDismiss = { editLimitFor = null },
-            onSave = { vm.updateCategoryLimit(c, it); editLimitFor = null }
+    editCategoryFor?.let { c ->
+        CategoryDialog(
+            existing = c,
+            onDismiss = { editCategoryFor = null },
+            onSave = { name, icon, limit ->
+                vm.updateCategory(c, name, icon, limit)
+                editCategoryFor = null
+            }
         )
     }
     deleteFor?.let { c ->
