@@ -57,7 +57,7 @@ object Currency {
 val CurrencyOptions = listOf("دج", "$", "€", "£", "ر.س", "د.إ", "د.م", "د.ت")
 
 fun money(v: Double): String {
-    val absDiff = kotlin.math.abs(v - kotlin.math.rint(v))
+    val absDiff = kotlin.math.abs(v - kotlin.math.round(v))
     val pattern = if (absDiff < 0.005) "%,.0f" else "%,.2f"
     val normalized = if (kotlin.math.abs(v) < 0.005) 0.0 else v
     return String.format(Locale.US, pattern, normalized) + " " + Currency.label
@@ -66,7 +66,7 @@ fun money(v: Double): String {
 /** تهيئة رقم للعرض داخل حقل تعديل بدون اقتطاع الكسور العشرية. */
 fun formatInputNumber(v: Double): String {
     if (v <= 0.0) return ""
-    val absDiff = kotlin.math.abs(v - kotlin.math.rint(v))
+    val absDiff = kotlin.math.abs(v - kotlin.math.round(v))
     return if (absDiff < 0.005) v.toLong().toString()
     else String.format(Locale.US, "%.2f", v).trimEnd('0').trimEnd('.')
 }

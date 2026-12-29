@@ -20,6 +20,7 @@ import com.example.weeklybudget.security.LockManager
 import com.example.weeklybudget.ui.AppRoot
 import com.example.weeklybudget.ui.BudgetViewModel
 import com.example.weeklybudget.ui.LockScreen
+import com.example.weeklybudget.ui.ThemePrefs
 import com.example.weeklybudget.ui.WeeklyBudgetTheme
 
 /** FragmentActivity (وليس ComponentActivity) لأن نافذة البصمة تحتاجها. */
